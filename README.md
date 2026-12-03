@@ -1,2 +1,9 @@
-# saas-a649f276
-عنوان saas : پلتفرم یادگیری اصطلاحات زب — built with Sorkh.app
+# عنوان saas : 
+پلتفرم یادگیری اصطلاحات زب
+
+Built with Sorkh.app Make.
+
+```
+npm install
+npm run dev
+```
