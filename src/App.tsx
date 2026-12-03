@@ -941,11 +941,11 @@ export default function App() {
       {isPlayerOpen && selectedLesson && (
         <LessonPlayer
           lesson={selectedLesson}
-          onClose={() => setIsPlayerOpen(false)}
           onComplete={(id) => {
             handleCompleteLesson(id);
             setIsPlayerOpen(false);
           }}
+          onBack={() => setIsPlayerOpen(false)}
         />
       )}
 
