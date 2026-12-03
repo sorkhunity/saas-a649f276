@@ -1,629 +1,793 @@
-import React, { useState, useEffect } from 'react';
-import { UserProfile, Lesson, MentorSession } from './types';
-import { INITIAL_LESSONS, SUBSCRIPTION_PLANS, INITIAL_USER } from './data/seed';
-import { LessonPlayer } from './components/LessonPlayer';
+import React, { useState, useEffect, useRef } from 'react';
 import { 
-  Sparkles, BookOpen, MessageSquare, Award, Flame, Zap, 
-  Crown, CheckCircle2, ChevronLeft, Send, Mic, Headphones, 
-  Calendar, User, X, Search, Star, ShieldCheck, HelpCircle, 
-  ArrowRight, Menu, RefreshCw, Check
+  Flame, Award, BookOpen, Sparkles, User, Calendar, CheckCircle2, 
+  Clock, ArrowLeft, ArrowRight, Play, Volume2, Mic, MessageSquare, 
+  Send, Shield, Star, Crown, Check, ChevronRight, X, Clock3, 
+  GraduationCap, Coffee, Heart, Smile, AlertCircle, RefreshCw, Lock,
+  FileText, Headphones, Trophy, Compass, CheckCircle, Info
 } from 'lucide-react';
+import { INITIAL_LESSONS, SUBSCRIPTION_PLANS, INITIAL_USER } from './data/seed';
+import { Lesson, UserProfile, SubscriptionPlan, MentorSession } from './types';
+import LessonPlayer from './components/LessonPlayer';
 
-export function App() {
-  const [profile, setProfile] = useState<UserProfile>(INITIAL_USER);
-  const [lessons, setLessons] = useState<Lesson[]>(
-    INITIAL_LESSONS.map((l, i) => ({ ...l, id: `lesson_${i + 1}` }))
-  );
-  const [activeLessonId, setActiveLessonId] = useState<string | null>(null);
-  const [currentTab, setCurrentTab] = useState<'dashboard' | 'lessons' | 'ai' | 'pricing' | 'mentor'>('dashboard');
-  
-  // AI Tutor chat state
-  const [chatMessages, setChatMessages] = useState<{ role: 'user' | 'assistant'; text: string }[]>([
-    { role: 'assistant', text: 'سلام آتوسا! من Elli AI هستم، دستیار هوشمند زبان شما. امروز چه اصطلاحی رو دوست داری با هم تمرین کنیم؟ Spill the tea یا یه چیز دیگه؟ ☕' }
-  ]);
-  const [chatInput, setChatInput] = useState('');
-  const [isAiThinking, setIsAiThinking] = useState(false);
-
-  // Mentor booking modal state
-  const [isModalOpen, setIsModalOpen] = useState(false);
-  const [selectedMentor, setSelectedMentor] = useState('سارا مرادی (ارشد آموزش زبان)');
-  const [sessionDate, setSessionDate] = useState('۱۴۰۳/۱۲/۱۵');
-  const [sessionNotes, setSessionNotes] = useState('');
-  const [bookedSessions, setBookedSessions] = useState<MentorSession[]>([]);
-  const [bookingSuccess, setBookingSuccess] = useState(false);
-
-  // Mobile drawer state
-  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
-
-  // URL hash sync
-  useEffect(() => {
-    const handleHashChange = () => {
-      const hash = window.location.hash.replace('#/', '');
-      if (hash.startsWith('lesson/')) {
-        const id = hash.split('/')[1];
-        setActiveLessonId(id);
-        setCurrentTab('lessons');
-      } else if (['dashboard', 'lessons', 'ai', 'pricing', 'mentor'].includes(hash)) {
-        setCurrentTab(hash as any);
-        if (hash !== 'lessons') setActiveLessonId(null);
-      }
-    };
-    handleHashChange();
-    window.addEventListener('hashchange', handleHashChange);
-    return () => window.removeEventListener('hashchange', handleHashChange);
-  }, []);
-
-  const navigateTo = (tab: string, lessonId?: string) => {
-    if (lessonId) {
-      window.location.hash = `#/lesson/${lessonId}`;
-      setActiveLessonId(lessonId);
-      setCurrentTab('lessons');
-    } else {
-      window.location.hash = `#/${tab}`;
-      setCurrentTab(tab as any);
-      setActiveLessonId(null);
+export default function App() {
+  const [activeTab, setActiveTab] = useState<'dashboard' | 'lessons' | 'ai_tutor' | 'pricing' | 'mentor'>('dashboard');
+  const [lessons, setLessons] = useState<Lesson[]>([]);
+  const [user, setUser] = useState<UserProfile>(INITIAL_USER);
+  const [selectedLesson, setSelectedLesson] = useState<Lesson | null>(null);
+  const [isPlayerOpen, setIsPlayerOpen] = useState(false);
+  const [chatMessages, setChatMessages] = useState<Array<{ sender: 'ai' | 'user'; text: string; time: string }>>([
+    { 
+      sender: 'ai', 
+      text: 'Hey Atousa! Welcome to our cozy cafe chat. How was your school day today? Let\'s practice today\'s slang! Try using "Spill the tea" or "Hit the books".', 
+      time: 'اکنون' 
     }
-    setMobileMenuOpen(false);
-  };
+  ]);
+  const [inputMessage, setInputMessage] = useState('');
+  const [isAiTyping, setIsAiTyping] = useState(false);
+  const [sessions, setSessions] = useState<MentorSession[]>([
+    {
+      id: 's1',
+      user_id: 'u1',
+      mentor_name: 'استاد سارا راد (متخصص آیلتس و مکالمه)',
+      session_date: '۱۴۰۳/۰۹/۲۵ - ساعت ۱۷:۰۰',
+      status: 'upcoming',
+      notes: 'بررسی اصطلاحات کافه و رفع اشکال تلفظ'
+    }
+  ]);
+  const [isBookingModalOpen, setIsBookingModalOpen] = useState(false);
+  const [bookingForm, setBookingForm] = useState({
+    mentor_name: 'استاد سارا راد (متخصص آیلتس و مکالمه)',
+    session_date: '۱۴۰۳/۰۹/۲۸ - ساعت ۱۸:۰۰',
+    notes: 'تمرین مکالمه پیشرفته فیلم و اصطلاحات روزمره'
+  });
+  const [selectedPlanForCheckout, setSelectedPlanForCheckout] = useState<SubscriptionPlan | null>(null);
+  const [isCheckoutModalOpen, setIsCheckoutModalOpen] = useState(false);
+  const [checkoutSuccess, setCheckoutSuccess] = useState(false);
+  const [toastMessage, setToastMessage] = useState<string | null>(null);
+  const [loading, setLoading] = useState(true);
+  const chatBottomRef = useRef<HTMLDivElement>(null);
 
-  // Keyboard Escape listener for modal & mobile menu
+  // Initialize DB data or fallback to seeds
   useEffect(() => {
-    const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
-        setIsModalOpen(false);
-        setMobileMenuOpen(false);
+    let isMounted = true;
+    async function loadData() {
+      try {
+        setLoading(true);
+        // Try db query if available, else seeds
+        let loadedLessons: Lesson[] = [];
+        try {
+          const res = await db.query('fee_lessons', { order: { field: 'day_index', dir: 'asc' } });
+          if (res && res.rows && res.rows.length > 0) {
+            loadedLessons = res.rows as Lesson[];
+          }
+        } catch {
+          // ignore db error, fallback to initial
+        }
+
+        if (loadedLessons.length === 0) {
+          // seed initial lessons into db if empty
+          for (const item of INITIAL_LESSONS) {
+            try {
+              await db.insert('fee_lessons', item);
+            } catch {
+              // ignore
+            }
+          }
+          const res2 = await db.query('fee_lessons', { order: { field: 'day_index', dir: 'asc' } });
+          loadedLessons = (res2?.rows as Lesson[]) || INITIAL_LESSONS.map((l, i) => ({ ...l, id: `seed_${i}` }));
+        }
+
+        if (isMounted) {
+          setLessons(loadedLessons);
+        }
+      } catch (err) {
+        console.error(err);
+      } finally {
+        if (isMounted) setLoading(false);
       }
-    };
-    window.addEventListener('keydown', handleKeyDown);
-    return () => window.removeEventListener('keydown', handleKeyDown);
+    }
+    loadData();
+    return () => { isMounted = false; };
   }, []);
 
-  const handleLessonsComplete = (lessonId: string, xpEarned: number) => {
-    setLessons(prev => prev.map(l => l.id === lessonId ? { ...l, completed: true } : l));
-    setProfile(prev => ({
-      ...prev,
-      xp: prev.xp + xpEarned,
-      streak_days: prev.streak_days + 1
-    }));
+  useEffect(() => {
+    chatBottomRef.current?.scrollIntoView({ behavior: 'smooth' });
+  }, [chatMessages, isAiTyping]);
+
+  const showToast = (msg: string) => {
+    setToastMessage(msg);
+    setTimeout(() => {
+      setToastMessage(null);
+    }, 4000);
   };
 
-  const handleSendChat = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!chatInput.trim() || isAiThinking) return;
-    const userMsg = chatInput.trim();
-    setChatMessages(prev => [...prev, { role: 'user', text: userMsg }]);
-    setChatInput('');
-    setIsAiThinking(true);
+  const handleCompleteLesson = async (lessonId: string) => {
+    const updated = lessons.map(l => l.id === lessonId ? { ...l, completed: true } : l);
+    setLessons(updated);
+    
+    // update user xp & streak
+    const newXp = user.xp + 50;
+    const newStreak = user.streak_days + 1;
+    setUser({ ...user, xp: newXp, streak_days: newStreak });
 
     try {
-      const reply = await window.ai.generate(`You are Elli AI, a friendly English tutor for Persian speakers. The user said: "${userMsg}". Respond in warm Persian mixed with natural English idioms/examples, encouraging their English learning.`);
-      setChatMessages(prev => [...prev, { role: 'assistant', text: reply || 'عالی بود! بیایید این اصطلاح رو توی یک جمله واقعی تمرین کنیم. ✨' }]);
+      await db.update('fee_lessons', lessonId, { completed: true });
     } catch {
-      setChatMessages(prev => [...prev, { role: 'assistant', text: 'آفرین! جمله‌ات عالی بود. بیا این اصطلاح رو بیشتر تمرین کنیم 🌟' }]);
+      // offline support
+    }
+
+    showToast('آفرین آتوسا! درس امروز با موفقیت تکمیل شد (+۵۰ XP)');
+  };
+
+  const handleSendMessage = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!inputMessage.trim()) return;
+
+    if (user.current_tier === 'bronze') {
+      showToast('دسترسی به Elli AI Tutor مختص پکیج‌های Silver و Gold است. ارتقا دهید!');
+      setActiveTab('pricing');
+      return;
+    }
+
+    const userText = inputMessage;
+    setInputMessage('');
+    const newMsg = { sender: 'user' as const, text: userText, time: 'همین الان' };
+    setChatMessages(prev => [...prev, newMsg]);
+    setIsAiTyping(true);
+
+    try {
+      let aiReply = '';
+      try {
+        aiReply = await ai.generate(
+          `You are Elli, a friendly AI English tutor for 12-18 year old Iranian teenagers. 
+          The user is Atousa, a 12-year-old student from Isfahan who loves cafe hangouts and movies. 
+          Respond in friendly English with a touch of Persian encouragement or translation explanation if helpful. 
+          Keep your response under 3 sentences, natural, and conversational about daily life or slang.
+          User said: "${userText}"`
+        );
+      } catch {
+        aiReply = "That's awesome! Keep practicing your slang. In Isfahan cafe style, we say 'You nailed it!'";
+      }
+
+      setChatMessages(prev => [...prev, { sender: 'ai', text: aiReply || 'Great sentence! You are improving fast.', time: 'همین الان' }]);
     } finally {
-      setIsAiThinking(false);
+      setIsAiTyping(false);
     }
   };
 
   const handleBookSession = (e: React.FormEvent) => {
     e.preventDefault();
-    if (!sessionNotes.trim()) return;
+    if (user.current_tier !== 'gold') {
+      showToast('رزرو منتور اختصاصی مختص پکیج Gold است.');
+      setActiveTab('pricing');
+      return;
+    }
+
     const newSession: MentorSession = {
-      id: `session_${Date.now()}`,
-      user_id: 'user_atousa',
-      mentor_name: selectedMentor,
-      session_date: sessionDate,
+      id: `ses_${Date.now()}`,
+      user_id: 'u1',
+      mentor_name: bookingForm.mentor_name,
+      session_date: bookingForm.session_date,
       status: 'upcoming',
-      notes: sessionNotes.trim()
+      notes: bookingForm.notes
     };
-    setBookedSessions(prev => [newSession, ...prev]);
-    setBookingSuccess(true);
-    setTimeout(() => {
-      setBookingSuccess(false);
-      setIsModalOpen(false);
-      setSessionNotes('');
-    }, 1800);
+
+    setSessions([newSession, ...sessions]);
+    setIsBookingModalOpen(false);
+    showToast('جلسه مشاوره و منتورینگ شما با موفقیت رزرو شد!');
   };
 
-  const currentLesson = lessons.find(l => l.id === activeLessonId);
+  const handleStartCheckout = (plan: SubscriptionPlan) => {
+    setSelectedPlanForCheckout(plan);
+    setIsCheckoutModalOpen(true);
+    setCheckoutSuccess(false);
+  };
+
+  const confirmCheckout = () => {
+    if (!selectedPlanForCheckout) return;
+    setUser({ ...user, current_tier: selectedPlanForCheckout.tier_name });
+    setCheckoutSuccess(true);
+    setTimeout(() => {
+      setIsCheckoutModalOpen(false);
+      showToast(`پکیج ${selectedPlanForCheckout.display_name} برای شما فعال شد! مبارکه 🎉`);
+    }, 1500);
+  };
+
+  const todayLesson = lessons.find(l => !l.completed) || lessons[0];
+  const completedCount = lessons.filter(l => l.completed).length;
+  const progressPercent = Math.round((completedCount / (lessons.length || 5)) * 100);
 
   return (
-    <div className="min-h-dvh bg-slate-50 text-slate-900 font-sans selection:bg-violet-500 selection:text-white pb-20" dir="rtl">
-      {/* Top Notification / Promo bar */}
-      <div className="bg-gradient-to-r from-violet-600 via-indigo-600 to-pink-600 text-white text-xs py-2 px-4 text-center font-bold tracking-wide flex items-center justify-center gap-2">
-        <Sparkles className="h-4 w-4 text-amber-300 animate-pulse" />
-        <span>پکیج طلایی با تخفیف ویژه زمستانه فعال شد! از هوش مصنوعی و منتور اختصاصی غافل نشوید.</span>
-      </div>
-
-      {/* Main Navbar */}
-      <header className="sticky top-0 z-40 bg-white/90 backdrop-blur-md border-b border-slate-200">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-20 flex items-center justify-between">
-          <div className="flex items-center gap-6">
-            <button 
-              onClick={() => navigateTo('dashboard')}
-              className="flex items-center gap-3 text-start group focus:outline-none focus:ring-2 focus:ring-violet-500 rounded-xl p-1"
-            >
-              <div className="h-12 w-12 rounded-2xl bg-gradient-to-tr from-violet-600 to-pink-500 flex items-center justify-center text-white font-black text-xl shadow-md shadow-violet-500/20 group-hover:scale-105 transition">
-                فـی
-              </div>
-              <div>
-                <div className="text-lg font-black text-slate-900 tracking-tight flex items-center gap-1.5">
-                  Fee English <span className="text-xs font-extrabold text-violet-700 bg-violet-100 px-2 py-0.5 rounded-full">ELLI AI</span>
-                </div>
-                <p className="text-xs font-semibold text-slate-600">آکادمی هوشمند مکالمه و اصطلاحات</p>
-              </div>
-            </button>
-
-            {/* Desktop Nav Links */}
-            <nav className="hidden md:flex items-center gap-1.5 ms-6">
-              {[
-                { id: 'dashboard', label: 'داشبورد', icon: BookOpen },
-                { id: 'lessons', label: 'درس‌های روزانه', icon: Sparkles },
-                { id: 'ai', label: 'دستیار Elli AI', icon: MessageSquare },
-                { id: 'mentor', label: 'جلسات منتورینگ', icon: Calendar },
-                { id: 'pricing', label: 'تعرفه‌ها و اشتراک', icon: Crown },
-              ].map(tab => {
-                const Icon = tab.icon;
-                const active = currentTab === tab.id;
-                return (
-                  <button
-                    key={tab.id}
-                    onClick={() => navigateTo(tab.id)}
-                    className={`flex items-center gap-2 px-4 py-2.5 rounded-2xl text-sm font-bold transition ${
-                      active
-                        ? 'bg-violet-600 text-white shadow-md shadow-violet-500/20'
-                        : 'text-slate-700 hover:bg-slate-100'
-                    }`}
-                  >
-                    <Icon className="h-4 w-4" />
-                    <span>{tab.label}</span>
-                  </button>
-                );
-              })}
-            </nav>
-          </div>
-
-          {/* User Profile Pill & Mobile Menu Toggle */}
-          <div className="flex items-center gap-3">
-            <div className="hidden sm:flex items-center gap-3 bg-slate-100 border border-slate-200 px-4 py-2 rounded-2xl">
-              <div className="flex items-center gap-1.5 text-amber-600 font-black text-xs">
-                <Flame className="h-4 w-4 fill-amber-500" />
-                <span>{profile.streak_days} روز</span>
-              </div>
-              <div className="h-4 w-px bg-slate-300" />
-              <div className="flex items-center gap-1.5 text-violet-700 font-black text-xs">
-                <Zap className="h-4 w-4 fill-violet-600" />
-                <span>{profile.xp} XP</span>
-              </div>
-            </div>
-
-            <div className="flex items-center gap-2.5 ps-2 border-s border-slate-200">
-              <img 
-                src={profile.avatar} 
-                alt={profile.name}
-                className="h-10 w-10 rounded-2xl object-cover border-2 border-violet-500 shadow-sm" 
-              />
-              <div className="hidden lg:block text-start">
-                <div className="text-sm font-black text-slate-900">{profile.name}</div>
-                <div className="text-xs font-bold text-violet-700 uppercase">پکیج {profile.current_tier}</div>
-              </div>
-            </div>
-
-            <button
-              onClick={() => setMobileMenuOpen(!mobileMenuOpen)}
-              className="md:hidden p-2.5 rounded-2xl bg-slate-100 text-slate-700 hover:bg-slate-250 transition"
-              aria-label="منوی موبایل"
-            >
-              <Menu className="h-6 w-6" />
-            </button>
-          </div>
-        </div>
-      </header>
-
-      {/* Mobile Drawer */}
-      {mobileMenuOpen && (
-        <div className="fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-xs flex justify-end md:hidden">
-          <div className="w-80 bg-white h-full p-6 shadow-2xl flex flex-col justify-between" dir="rtl">
-            <div className="space-y-6">
-              <div className="flex items-center justify-between pb-4 border-b border-slate-100">
-                <div className="flex items-center gap-3">
-                  <img src={profile.avatar} alt="" className="h-12 w-12 rounded-2xl object-cover border border-violet-500" />
-                  <div>
-                    <h3 className="font-black text-slate-900">{profile.name}</h3>
-                    <p className="text-xs font-bold text-violet-600">{profile.city} • پکیج {profile.current_tier}</p>
-                  </div>
-                </div>
-                <button
-                  onClick={() => setMobileMenuOpen(false)}
-                  className="p-2 text-slate-500 hover:bg-slate-100 rounded-xl"
-                  aria-label="بستن منو"
-                >
-                  <X className="h-5 w-5" />
-                </button>
-              </div>
-
-              <nav className="space-y-2">
-                {[
-                  { id: 'dashboard', label: 'داشبورد اصلی', icon: BookOpen },
-                  { id: 'lessons', label: 'درس‌های روزانه', icon: Sparkles },
-                  { id: 'ai', label: 'دستیار هوشمند Elli AI', icon: MessageSquare },
-                  { id: 'mentor', label: 'جلسات منتورینگ', icon: Calendar },
-                  { id: 'pricing', label: 'ارتقای اشتراک و تعرفه‌ها', icon: Crown },
-                ].map(tab => {
-                  const Icon = tab.icon;
-                  const active = currentTab === tab.id;
-                  return (
-                    <button
-                      key={tab.id}
-                      onClick={() => navigateTo(tab.id)}
-                      className={`w-full flex items-center gap-3 px-4 py-3 rounded-2xl font-bold text-sm transition text-start ${
-                        active ? 'bg-violet-600 text-white shadow-md shadow-violet-500/20' : 'text-slate-700 hover:bg-slate-100'
-                      }`}
-                    >
-                      <Icon className="h-5 w-5" />
-                      <span>{tab.label}</span>
-                    </button>
-                  );
-                })}
-              </nav>
-            </div>
-
-            <div className="pt-4 border-t border-slate-100">
-              <div className="flex items-center justify-around p-3 bg-violet-50 rounded-2xl border border-violet-100 text-xs font-bold text-violet-900">
-                <span>🔥 {profile.streak_days} روز پیوستگی</span>
-                <span>⚡ {profile.xp} امتیاز XP</span>
-              </div>
-            </div>
-          </div>
+    <div className="min-h-dvh bg-slate-50 text-slate-900 font-sans antialiased flex flex-col lg:flex-row rtl">
+      
+      {/* Toast Notification */}
+      {toastMessage && (
+        <div className="fixed top-5 left-1/2 -translate-x-1/2 z-50 bg-slate-900 text-white px-5 py-3 rounded-2xl shadow-xl flex items-center gap-3 animate-in fade-in slide-in-from-top-4 duration-300 border border-slate-700">
+          <Sparkles className="w-5 h-5 text-amber-400 shrink-0" />
+          <span className="text-sm font-medium">{toastMessage}</span>
         </div>
       )}
 
-      {/* Main Content Area */}
-      <main className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-8">
-        {/* 1. LESSON PLAYER VIEW */}
-        {currentTab === 'lessons' && activeLessonId && currentLesson ? (
-          <LessonPlayer 
-            lesson={currentLesson} 
-            onComplete={handleLessonsComplete} 
-            onBack={() => navigateTo('lessons')} 
-          />
-        ) : currentTab === 'lessons' ? (
-          /* LESSONS LIST VIEW */
-          <div className="space-y-8 animate-fadeIn pb-16">
-            <div className="bg-gradient-to-l from-violet-600 via-indigo-700 to-purple-800 rounded-3xl p-8 text-white shadow-xl flex flex-col md:flex-row items-center justify-between gap-6 relative overflow-hidden">
-              <div className="absolute -left-10 -bottom-10 w-60 h-60 bg-white/10 rounded-full blur-2xl pointer-events-none" />
-              <div className="space-y-3 z-10 max-w-xl text-start">
-                <span className="bg-white/20 text-white text-xs font-bold px-3.5 py-1.5 rounded-full inline-block">
-                  مسیر یادگیری اصطلاحات روزمره 📚
-                </span>
-                <h1 className="text-3xl font-black">اصطلاحات کلیدی انگلیسی مثل یک native</h1>
-                <p className="text-sm font-medium text-violet-100 leading-relaxed">
-                  هر روز یک اصطلاح کاربردی با مثال‌های کافه، فیلم و مدرسه یاد بگیرید و با هوش مصنوعی تمرین کنید.
-                </p>
+      {/* Sidebar Navigation (Desktop) */}
+      <aside className="hidden lg:flex w-72 bg-white border-e border-slate-200 p-6 flex-col justify-between shrink-0 shadow-sm">
+        <div>
+          {/* Brand Header */}
+          <div className="flex items-center gap-3 mb-8">
+            <div className="w-12 h-12 rounded-2xl bg-gradient-to-tr from-rose-500 to-pink-500 flex items-center justify-center text-white shadow-md shadow-rose-500/20">
+              <GraduationCap className="w-7 h-7" />
+            </div>
+            <div>
+              <h1 className="font-extrabold text-lg text-slate-900 tracking-tight">FEE.Fast.Easy.English</h1>
+              <p className="text-xs text-rose-600 font-medium">پلتفرم هوشمند اصطلاحات زبان</p>
+            </div>
+          </div>
+
+          {/* User Profile Mini Card */}
+          <div className="bg-rose-50/60 border border-rose-100 rounded-2xl p-4 mb-6 flex items-center gap-3">
+            <img 
+              src={user.avatar} 
+              alt={user.name} 
+              className="w-12 h-12 rounded-full object-cover border-2 border-white shadow-sm" 
+            />
+            <div className="overflow-hidden">
+              <h2 className="font-bold text-sm text-slate-800 truncate">{user.name}</h2>
+              <p className="text-xs text-slate-500 truncate">{user.city} • پایه هفتم</p>
+              <div className="inline-flex items-center gap-1 bg-amber-100 text-amber-800 px-2 py-0.5 rounded-full text-[10px] font-bold mt-1">
+                <Crown className="w-3 h-3 text-amber-600" />
+                <span>پکیج {user.current_tier.toUpperCase()}</span>
               </div>
-              <div className="bg-white/10 backdrop-blur-md p-6 rounded-3xl border border-white/20 text-center z-10 min-w-[220px]">
-                <div className="text-xs font-bold text-violet-200">درس‌های تکمیل‌شده</div>
-                <div className="text-3xl font-black mt-1">
-                  {lessons.filter(l => l.completed).length} از {lessons.length}
+            </div>
+          </div>
+
+          {/* Nav Items */}
+          <nav className="space-y-1.5">
+            <button
+              onClick={() => setActiveTab('dashboard')}
+              className={`w-full flex items-center gap-3 px-4 py-3 rounded-xl font-medium text-sm transition-all ${
+                activeTab === 'dashboard' 
+                  ? 'bg-rose-500 text-white shadow-md shadow-rose-500/20 font-semibold' 
+                  : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'
+              }`}
+            >
+              <Compass className="w-5 h-5" />
+              <span>داشبورد یادگیری</span>
+            </button>
+
+            <button
+              onClick={() => setActiveTab('lessons')}
+              className={`w-full flex items-center gap-3 px-4 py-3 rounded-xl font-medium text-sm transition-all ${
+                activeTab === 'lessons' 
+                  ? 'bg-rose-500 text-white shadow-md shadow-rose-500/20 font-semibold' 
+                  : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'
+              }`}
+            >
+              <BookOpen className="w-5 h-5" />
+              <span>کتابخانه اصطلاحات (Elli)</span>
+            </button>
+
+            <button
+              onClick={() => setActiveTab('ai_tutor')}
+              className={`w-full flex items-center gap-3 px-4 py-3 rounded-xl font-medium text-sm transition-all relative ${
+                activeTab === 'ai_tutor' 
+                  ? 'bg-rose-500 text-white shadow-md shadow-rose-500/20 font-semibold' 
+                  : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'
+              }`}
+            >
+              <MessageSquare className="w-5 h-5" />
+              <span>دستیار صوتی هوش مصنوعی</span>
+              {user.current_tier === 'bronze' && (
+                <Lock className="w-3.5 h-3.5 ms-auto text-amber-500" />
+              )}
+            </button>
+
+            <button
+              onClick={() => setActiveTab('mentor')}
+              className={`w-full flex items-center gap-3 px-4 py-3 rounded-xl font-medium text-sm transition-all relative ${
+                activeTab === 'mentor' 
+                  ? 'bg-rose-500 text-white shadow-md shadow-rose-500/20 font-semibold' 
+                  : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'
+              }`}
+            >
+              <User className="w-5 h-5" />
+              <span>منتور اختصاصی VIP</span>
+              {user.current_tier !== 'gold' && (
+                <Lock className="w-3.5 h-3.5 ms-auto text-amber-500" />
+              )}
+            </button>
+
+            <button
+              onClick={() => setActiveTab('pricing')}
+              className={`w-full flex items-center gap-3 px-4 py-3 rounded-xl font-medium text-sm transition-all ${
+                activeTab === 'pricing' 
+                  ? 'bg-rose-500 text-white shadow-md shadow-rose-500/20 font-semibold' 
+                  : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'
+              }`}
+            >
+              <Award className="w-5 h-5" />
+              <span>ارتقای اشتراک و پکیج‌ها</span>
+            </button>
+          </nav>
+        </div>
+
+        {/* Footer Stats / Streak */}
+        <div className="bg-slate-50 border border-slate-200 p-4 rounded-2xl">
+          <div className="flex items-center justify-between mb-2">
+            <span className="text-xs text-slate-500 font-medium">امتیاز کل (XP)</span>
+            <div className="flex items-center gap-1 text-amber-600 font-bold text-sm">
+              <Award className="w-4 h-4" />
+              <span>{user.xp}</span>
+            </div>
+          </div>
+          <div className="w-full bg-slate-200 h-2 rounded-full overflow-hidden">
+            <div 
+              className="bg-amber-500 h-full rounded-full transition-all duration-500" 
+              style={{ width: `${Math.min(100, (user.xp % 2000) / 20)}%` }}
+            />
+          </div>
+        </div>
+      </aside>
+
+      {/* Mobile Top Header */}
+      <div className="lg:hidden bg-white border-b border-slate-200 px-4 py-3 flex items-center justify-between sticky top-0 z-40 shadow-sm">
+        <div className="flex items-center gap-2">
+          <div className="w-9 h-9 rounded-xl bg-gradient-to-tr from-rose-500 to-pink-500 flex items-center justify-center text-white">
+            <GraduationCap className="w-5 h-5" />
+          </div>
+          <span className="font-bold text-sm text-slate-900">FEE English</span>
+        </div>
+        <div className="flex items-center gap-2">
+          <div className="flex items-center gap-1 bg-amber-50 text-amber-700 px-2.5 py-1 rounded-full text-xs font-bold border border-amber-200">
+            <Flame className="w-3.5 h-3.5 text-amber-500 fill-amber-500" />
+            <span>{user.streak_days} روز</span>
+          </div>
+          <div className="flex items-center gap-1 bg-rose-50 text-rose-700 px-2.5 py-1 rounded-full text-xs font-bold border border-rose-200">
+            <Award className="w-3.5 h-3.5 text-rose-500" />
+            <span>{user.xp} XP</span>
+          </div>
+        </div>
+      </div>
+
+      {/* Main Content Area */}
+      <main className="flex-1 flex flex-col min-w-0 pb-20 lg:pb-0 overflow-y-auto">
+        
+        {/* Top Header Bar for Desktop */}
+        <header className="hidden lg:flex items-center justify-between bg-white border-b border-slate-200 px-8 py-5">
+          <div>
+            <h2 className="text-xl font-extrabold text-slate-900 tracking-tight">
+              {activeTab === 'dashboard' && `سلام ${user.name}! آماده‌ای برای اصطلاح امروز؟`}
+              {activeTab === 'lessons' && 'کتابخانه اصطلاحات و چالش‌های روزانه'}
+              {activeTab === 'ai_tutor' && 'تمرین صوتی و مکالمه کافه با Elli AI'}
+              {activeTab === 'mentor' && 'منتورینگ اختصاصی و برنامه‌ریزی ماهانه'}
+              {activeTab === 'pricing' && 'پکیج‌های اشتراک اختصاصی FEE'}
+            </h2>
+            <p className="text-xs text-slate-500 mt-1">یادگیری سریع، آسان و جذاب اصطلاحات واقعی انگلیسی برای نوجوانان</p>
+          </div>
+
+          <div className="flex items-center gap-4">
+            <div className="flex items-center gap-2 bg-amber-50 border border-amber-200 px-4 py-2 rounded-2xl shadow-sm">
+              <Flame className="w-5 h-5 text-amber-500 fill-amber-500 animate-pulse" />
+              <div>
+                <div className="text-[10px] text-amber-700 font-bold">زنجیره یادگیری (Streak)</div>
+                <div className="text-sm font-extrabold text-amber-900">{user.streak_days} روز متوالی</div>
+              </div>
+            </div>
+
+            <button 
+              onClick={() => setActiveTab('pricing')}
+              className="bg-gradient-to-r from-rose-500 to-pink-600 hover:from-rose-600 hover:to-pink-700 text-white px-5 py-2.5 rounded-2xl font-bold text-sm shadow-md shadow-rose-500/20 transition-all flex items-center gap-2"
+            >
+              <Crown className="w-4 h-4 text-amber-300" />
+              <span>ارتقای پکیج VIP</span>
+            </button>
+          </div>
+        </header>
+
+        {/* Tab 1: Dashboard */}
+        {activeTab === 'dashboard' && (
+          <div className="p-4 lg:p-8 space-y-8 max-w-6xl mx-auto w-full">
+            
+            {/* Hero Banner / Subject Image */}
+            <div className="relative rounded-3xl overflow-hidden bg-gradient-to-r from-slate-900 via-slate-800 to-rose-950 text-white shadow-xl">
+              <div className="absolute inset-0 opacity-40 mix-blend-overlay">
+                <img 
+                  src="/__l5e/assets-v1/459d47c5-f16d-4fab-a010-5ab0d6e5f8eb/prototype-education.jpg" 
+                  alt="Education" 
+                  className="w-full h-full object-cover"
+                />
+              </div>
+              <div className="relative z-10 p-6 sm:p-10 flex flex-col md:flex-row items-start md:items-center justify-between gap-6">
+                <div className="max-w-xl">
+                  <div className="inline-flex items-center gap-2 bg-rose-500/30 text-rose-300 px-3 py-1 rounded-full text-xs font-bold mb-3 border border-rose-500/30">
+                    <Sparkles className="w-3.5 h-3.5" />
+                    <span>برنامه روزانه کلاس هفتم • اصفهان</span>
+                  </div>
+                  <h3 className="text-2xl sm:text-3xl font-black tracking-tight mb-2">سلام آتوسا! وقت یادگیری اصطلاح جدید کافه است ☕</h3>
+                  <p className="text-slate-300 text-sm leading-relaxed mb-6">
+                    امروز فقط ۵ دقیقه وقت بذار و یه اصطلاح واقعی انگلیسی یاد بگیر تا توی فیلم‌ها و چت با دوستات ازش استفاده کنی.
+                  </p>
+                  <button
+                    onClick={() => {
+                      setSelectedLesson(todayLesson);
+                      setIsPlayerOpen(true);
+                    }}
+                    className="bg-rose-500 hover:bg-rose-600 text-white font-bold px-6 py-3 rounded-2xl shadow-lg shadow-rose-500/30 transition-all flex items-center gap-2 text-sm"
+                  >
+                    <Play className="w-4 h-4 fill-white" />
+                    <span>شروع درس امروز ({todayLesson.idiom})</span>
+                  </button>
                 </div>
-                <div className="w-full bg-black/20 h-2.5 rounded-full mt-3 overflow-hidden">
-                  <div 
-                    className="bg-amber-400 h-full transition-all duration-500" 
-                    style={{ width: `${(lessons.filter(l => l.completed).length / lessons.length) * 100}%` }}
-                  />
+
+                <div className="bg-white/10 backdrop-blur-md border border-white/20 p-5 rounded-2xl w-full md:w-auto shrink-0 flex flex-col gap-3">
+                  <div className="text-xs text-slate-300 font-medium">پیشرفت کلی دوره</div>
+                  <div className="flex items-center gap-3">
+                    <div className="text-2xl font-black text-white">{progressPercent}٪</div>
+                    <div className="text-xs text-rose-300 bg-rose-500/20 px-2.5 py-1 rounded-lg">
+                      {completedCount} از {lessons.length} درس تکمیل شده
+                    </div>
+                  </div>
+                  <div className="w-full bg-white/20 h-2 rounded-full overflow-hidden w-48">
+                    <div className="bg-rose-400 h-full rounded-full transition-all duration-500" style={{ width: `${progressPercent}%` }} />
+                  </div>
                 </div>
               </div>
             </div>
 
-            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-              {lessons.map(lesson => (
+            {/* Quick Stats Grid */}
+            <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
+              <div className="bg-white p-5 rounded-2xl border border-slate-200 shadow-sm flex items-center gap-4">
+                <div className="w-12 h-12 rounded-2xl bg-amber-50 text-amber-600 flex items-center justify-center shrink-0">
+                  <Flame className="w-6 h-6 fill-amber-500 text-amber-500" />
+                </div>
+                <div>
+                  <div className="text-2xl font-black text-slate-900">{user.streak_days} روز</div>
+                  <div className="text-xs text-slate-500 font-medium">زنجیره یادگیری فعال</div>
+                </div>
+              </div>
+
+              <div className="bg-white p-5 rounded-2xl border border-slate-200 shadow-sm flex items-center gap-4">
+                <div className="w-12 h-12 rounded-2xl bg-rose-50 text-rose-600 flex items-center justify-center shrink-0">
+                  <Award className="w-6 h-6" />
+                </div>
+                <div>
+                  <div className="text-2xl font-black text-slate-900">{user.xp} XP</div>
+                  <div className="text-xs text-slate-500 font-medium">امتیاز کسب شده</div>
+                </div>
+              </div>
+
+              <div className="bg-white p-5 rounded-2xl border border-slate-200 shadow-sm flex items-center gap-4">
+                <div className="w-12 h-12 rounded-2xl bg-indigo-50 text-indigo-600 flex items-center justify-center shrink-0">
+                  <CheckCircle2 className="w-6 h-6" />
+                </div>
+                <div>
+                  <div className="text-2xl font-black text-slate-900">{completedCount} درس</div>
+                  <div className="text-xs text-slate-500 font-medium">اصطلاحات آموخته‌شده</div>
+                </div>
+              </div>
+
+              <div className="bg-white p-5 rounded-2xl border border-slate-200 shadow-sm flex items-center gap-4">
+                <div className="w-12 h-12 rounded-2xl bg-emerald-50 text-emerald-600 flex items-center justify-center shrink-0">
+                  <Crown className="w-6 h-6" />
+                </div>
+                <div>
+                  <div className="text-2xl font-black text-slate-900 uppercase">{user.current_tier}</div>
+                  <div className="text-xs text-slate-500 font-medium">وضعیت اشتراک فعلی</div>
+                </div>
+              </div>
+            </div>
+
+            {/* Today's Featured Lesson Card */}
+            <div className="bg-white border border-slate-200 rounded-3xl p-6 md:p-8 shadow-sm">
+              <div className="flex items-center justify-between mb-6">
+                <div className="flex items-center gap-3">
+                  <div className="w-10 h-10 rounded-xl bg-rose-100 text-rose-600 flex items-center justify-center font-bold text-sm">
+                    روز {todayLesson.day_index}
+                  </div>
+                  <div>
+                    <h3 className="font-extrabold text-lg text-slate-900">{todayLesson.title}</h3>
+                    <p className="text-xs text-slate-500">دسته‌بندی: {todayLesson.category}</p>
+                  </div>
+                </div>
+                {todayLesson.completed ? (
+                  <span className="bg-emerald-50 text-emerald-700 px-3 py-1 rounded-full text-xs font-bold flex items-center gap-1.5 border border-emerald-200">
+                    <Check className="w-4 h-4" />
+                    <span>تکمیل شده</span>
+                  </span>
+                ) : (
+                  <span className="bg-amber-50 text-amber-700 px-3 py-1 rounded-full text-xs font-bold flex items-center gap-1.5 border border-amber-200">
+                    <Clock className="w-4 h-4" />
+                    <span>درس امروز</span>
+                  </span>
+                )}
+              </div>
+
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-6 bg-slate-50 p-6 rounded-2xl border border-slate-100 mb-6">
+                <div>
+                  <div className="text-xs font-bold text-rose-600 mb-1">اصطلاح کلیدی (Idiom)</div>
+                  <div className="text-xl font-black text-slate-900 mb-2">{todayLesson.idiom}</div>
+                  <p className="text-sm text-slate-700 mb-3">{todayLesson.meaning}</p>
+                  <p className="text-xs text-slate-500 bg-white p-3 rounded-xl border border-slate-200 font-medium">
+                    🇮🇷 {todayLesson.persian_meaning}
+                  </p>
+                </div>
+                <div className="flex flex-col justify-between">
+                  <div>
+                    <div className="text-xs font-bold text-slate-500 mb-1">مثال کاربردی در فیلم و کافه:</div>
+                    <p className="text-sm italic font-medium text-slate-800 bg-white p-3.5 rounded-xl border border-slate-200 mb-2">
+                      "{todayLesson.example}"
+                    </p>
+                    <p className="text-xs text-slate-600">
+                      ترجمه: {todayLesson.example_persian}
+                    </p>
+                  </div>
+                </div>
+              </div>
+
+              <div className="flex justify-end gap-3">
+                <button
+                  onClick={() => {
+                    setSelectedLesson(todayLesson);
+                    setIsPlayerOpen(true);
+                  }}
+                  className="bg-rose-500 hover:bg-rose-600 text-white font-bold px-6 py-3 rounded-xl text-sm shadow-md shadow-rose-500/20 transition-all flex items-center gap-2"
+                >
+                  <Play className="w-4 h-4 fill-white" />
+                  <span>{todayLesson.completed ? 'مرور مجدد درس' : 'شروع یادگیری و تمرین'}</span>
+                </button>
+              </div>
+            </div>
+
+            {/* Quick Access to AI Tutor Prompt */}
+            <div className="bg-gradient-to-r from-indigo-900 to-slate-900 text-white rounded-3xl p-6 md:p-8 flex flex-col md:flex-row items-center justify-between gap-6 shadow-xl">
+              <div>
+                <div className="inline-flex items-center gap-2 bg-indigo-500/30 text-indigo-300 px-3 py-1 rounded-full text-xs font-bold mb-3 border border-indigo-500/30">
+                  <Sparkles className="w-3.5 h-3.5" />
+                  <span>Elli AI Tutor 24/7</span>
+                </div>
+                <h4 className="text-xl font-black mb-2">دوست داری با هوش مصنوعی توی کافه تمرین کنی؟</h4>
+                <p className="text-slate-300 text-sm max-w-xl">
+                  سناریوهای واقعی سفارش دادن در کافه، صحبت درباره فیلم‌ها و رفع اشکال گرامر با دستیار هوشمند FEE.
+                </p>
+              </div>
+              <button
+                onClick={() => setActiveTab('ai_tutor')}
+                className="bg-white text-slate-900 hover:bg-slate-100 font-bold px-6 py-3 rounded-2xl shadow-lg transition-all text-sm shrink-0 flex items-center gap-2"
+              >
+                <MessageSquare className="w-4 h-4 text-indigo-600" />
+                <span>ورود به چت هوش مصنوعی</span>
+              </button>
+            </div>
+
+          </div>
+        )}
+
+        {/* Tab 2: Lessons Library */}
+        {activeTab === 'lessons' && (
+          <div className="p-4 lg:p-8 space-y-6 max-w-6xl mx-auto w-full">
+            <div className="flex flex-col md:flex-row items-start md:items-center justify-between gap-4">
+              <div>
+                <h3 className="text-xl font-extrabold text-slate-900">کتابخانه اصطلاحات روزمره (Elli)</h3>
+                <p className="text-xs text-slate-500 mt-1">لیست تمام درس‌های سطح‌بندی‌شده ویژه نوجوانان</p>
+              </div>
+              <div className="flex items-center gap-2 bg-white border border-slate-200 px-4 py-2 rounded-2xl shadow-sm text-xs font-bold text-slate-700">
+                <BookOpen className="w-4 h-4 text-rose-500" />
+                <span>کل درس‌ها: {lessons.length}</span>
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
+              {lessons.map((lesson) => (
                 <div 
                   key={lesson.id}
-                  onClick={() => navigateTo('lessons', lesson.id)}
-                  role="button"
-                  tabIndex={0}
-                  onKeyDown={(e) => {
-                    if (e.key === 'Enter' || e.key === ' ') {
-                      navigateTo('lessons', lesson.id);
-                    }
+                  onClick={() => {
+                    setSelectedLesson(lesson);
+                    setIsPlayerOpen(true);
                   }}
-                  className={`bg-white rounded-3xl p-6 border shadow-sm hover:shadow-xl transition cursor-pointer flex flex-col justify-between group relative overflow-hidden text-start ${
-                    lesson.completed ? 'border-emerald-200 bg-emerald-50/20' : 'border-slate-200 hover:border-violet-500'
-                  }`}
+                  className="bg-white border border-slate-200 hover:border-rose-300 rounded-3xl p-6 shadow-sm hover:shadow-md transition-all cursor-pointer flex flex-col justify-between group"
                 >
-                  <div className="absolute top-0 start-0 w-2 h-full bg-gradient-to-b from-violet-600 to-pink-500 opacity-0 group-hover:opacity-100 transition" />
-                  <div className="space-y-4">
-                    <div className="flex items-center justify-between">
-                      <span className="text-xs font-bold bg-violet-100 text-violet-700 px-3 py-1 rounded-full">
-                        روز {lesson.day_index} • {lesson.category}
+                  <div>
+                    <div className="flex items-center justify-between mb-4">
+                      <span className="bg-rose-50 text-rose-600 px-3 py-1 rounded-full text-xs font-extrabold">
+                        روز {lesson.day_index}
                       </span>
                       {lesson.completed ? (
-                        <span className="flex items-center gap-1 text-xs font-bold text-emerald-600 bg-emerald-100 px-2.5 py-1 rounded-full">
-                          <CheckCircle2 className="h-4 w-4" /> تکمیل‌شده
+                        <span className="bg-emerald-50 text-emerald-700 p-1.5 rounded-full">
+                          <Check className="w-4 h-4" />
                         </span>
                       ) : (
-                        <span className="text-xs font-bold text-slate-500">۵۰ XP</span>
+                        <span className="bg-slate-100 text-slate-500 p-1.5 rounded-full group-hover:bg-rose-500 group-hover:text-white transition-colors">
+                          <ArrowLeft className="w-4 h-4" />
+                        </span>
                       )}
                     </div>
-                    <div>
-                      <h3 className="text-xl font-black text-slate-900 group-hover:text-violet-600 transition">
-                        {lesson.idiom}
-                      </h3>
-                      <p className="text-sm font-bold text-violet-700 mt-1">{lesson.persian_meaning}</p>
-                    </div>
-                    <p className="text-xs font-medium text-slate-600 line-clamp-2 bg-slate-50 p-3 rounded-2xl border border-slate-100">
-                      "{lesson.example}"
+
+                    <h4 className="font-extrabold text-lg text-slate-900 mb-1 group-hover:text-rose-600 transition-colors">
+                      {lesson.idiom}
+                    </h4>
+                    <p className="text-xs text-slate-500 mb-3 line-clamp-1">{lesson.title}</p>
+                    <p className="text-xs text-slate-700 bg-slate-50 p-3 rounded-xl border border-slate-100 mb-4 line-clamp-2">
+                      🇮🇷 {lesson.persian_meaning}
                     </p>
                   </div>
 
-                  <div className="mt-6 pt-4 border-t border-slate-100 flex items-center justify-between">
-                    <span className="text-xs font-bold text-violet-700 group-hover:underline">
-                      شروع یادگیری و کوئیز
-                    </span>
-                    <div className="h-8 w-8 rounded-xl bg-violet-100 text-violet-700 flex items-center justify-center group-hover:bg-violet-600 group-hover:text-white transition">
-                      <ChevronLeft className="h-4 w-4" />
-                    </div>
+                  <div className="flex items-center justify-between pt-4 border-t border-slate-100 text-xs font-bold text-rose-600">
+                    <span>{lesson.completed ? 'مرور درس' : 'شروع یادگیری'}</span>
+                    <Play className="w-3.5 h-3.5 fill-rose-600" />
                   </div>
                 </div>
               ))}
             </div>
           </div>
-        ) : currentTab === 'dashboard' ? (
-          /* 2. DASHBOARD VIEW */
-          <div className="space-y-8 animate-fadeIn pb-16">
-            {/* Hero Welcome */}
-            <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
-              <div className="lg:col-span-2 bg-white rounded-3xl p-8 border border-slate-200 shadow-sm flex flex-col justify-between relative overflow-hidden">
-                <div className="absolute top-0 end-0 w-80 h-80 bg-gradient-to-bl from-violet-100 to-pink-50 rounded-full blur-3xl -z-10" />
-                <div className="space-y-4">
-                  <div className="flex items-center gap-2">
-                    <span className="bg-violet-100 text-violet-700 font-bold text-xs px-3 py-1 rounded-full">
-                      خوش آمدید، {profile.name} عزیز 🌟
-                    </span>
-                    <span className="text-xs font-bold text-slate-500">{profile.city}</span>
-                  </div>
-                  <h1 className="text-3xl md:text-4xl font-black text-slate-900">
-                    امروز چه اصطلاح جذابی رو با <span className="text-violet-600">Elli AI</span> یاد می‌گیری؟
-                  </h1>
-                  <p className="text-sm font-medium text-slate-600 leading-relaxed max-w-xl">
-                    شما در مسیر یادگیری زبان انگلیسی هستید. استریک فعلی شما ۱۲ روز پیوسته است؛ آن را حفظ کنید و با تمرین مکالمه سطح خود را بالا ببرید.
-                  </p>
-                </div>
+        )}
 
-                <div className="pt-8 flex flex-wrap items-center gap-4">
-                  <button
-                    onClick={() => navigateTo('lessons', lessons[0].id)}
-                    className="px-6 py-3.5 bg-violet-600 hover:bg-violet-700 text-white font-bold rounded-2xl shadow-lg shadow-violet-500/25 transition flex items-center gap-2"
-                  >
-                    <Sparkles className="h-5 w-5" />
-                    <span>ادامه درس امروز (روز ۱)</span>
-                  </button>
-                  <button
-                    onClick={() => navigateTo('ai')}
-                    className="px-6 py-3.5 bg-white border border-slate-200 hover:bg-slate-50 text-slate-700 font-bold rounded-2xl shadow-sm transition flex items-center gap-2"
-                  >
-                    <MessageSquare className="h-5 w-5 text-violet-600" />
-                    <span>تمرین با دستیار صوتی Elli AI</span>
-                  </button>
-                </div>
-              </div>
-
-              {/* Stats Card */}
-              <div className="bg-gradient-to-br from-violet-600 to-indigo-800 text-white rounded-3xl p-8 shadow-xl flex flex-col justify-between space-y-6">
-                <div>
-                  <div className="flex items-center justify-between text-violet-200 text-xs font-bold">
-                    <span>وضعیت پیشرفت هفتگی</span>
-                    <Award className="h-5 w-5 text-amber-300" />
-                  </div>
-                  <div className="text-3xl font-black mt-2">سطح {profile.current_tier.toUpperCase()}</div>
-                  <p className="text-xs text-violet-100 mt-1">تعداد امتیاز کل: {profile.xp} XP</p>
-                </div>
-
-                <div className="space-y-4 bg-white/10 backdrop-blur-md p-4 rounded-2xl border border-white/20">
-                  <div className="flex items-center justify-between text-sm font-bold">
-                    <span>پیویستگی استریک</span>
-                    <span className="text-amber-300">🔥 {profile.streak_days} روز</span>
-                  </div>
-                  <div className="flex items-center justify-between text-sm font-bold">
-                    <span>درس‌های تکمیل‌شده</span>
-                    <span className="text-emerald-300">✅ {lessons.filter(l => l.completed).length} درس</span>
-                  </div>
-                  <div className="flex items-center justify-between text-sm font-bold">
-                    <span>جلسات منتورینگ</span>
-                    <span className="text-pink-300">📅 {bookedSessions.length} جلسه</span>
-                  </div>
-                </div>
-
-                <button
-                  onClick={() => navigateTo('pricing')}
-                  className="w-full py-3 bg-white text-violet-900 font-black rounded-xl hover:bg-violet-50 transition text-sm shadow-md"
-                >
-                  ارتقا به پکیج طلایی 👑
-                </button>
-              </div>
-            </div>
-
-            {/* Daily Streak & Quick Lesson Access */}
-            <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
-              <div className="lg:col-span-2 bg-white rounded-3xl p-6 md:p-8 border border-slate-200 shadow-sm space-y-6">
-                <div className="flex items-center justify-between">
-                  <div className="flex items-center gap-2">
-                    <BookOpen className="h-5 w-5 text-violet-600" />
-                    <h3 className="text-xl font-black text-slate-900">درس‌های اخیر و اصطلاحات برتر</h3>
-                  </div>
-                  <button 
-                    onClick={() => navigateTo('lessons')}
-                    className="text-sm font-bold text-violet-600 hover:underline"
-                  >
-                    مشاهده همه درس‌ها
-                  </button>
-                </div>
-
-                <div className="space-y-3">
-                  {lessons.slice(0, 3).map(lesson => (
-                    <div 
-                      key={lesson.id}
-                      onClick={() => navigateTo('lessons', lesson.id)}
-                      className="p-4 rounded-2xl bg-slate-50 hover:bg-violet-50/50 border border-slate-200 hover:border-violet-300 transition cursor-pointer flex items-center justify-between group text-start"
-                    >
-                      <div className="space-y-1">
-                        <div className="flex items-center gap-2">
-                          <span className="text-xs font-bold text-violet-600 bg-violet-100 px-2.5 py-0.5 rounded-full">
-                            روز {lesson.day_index}
-                          </span>
-                          <h4 className="font-black text-slate-900 text-base group-hover:text-violet-700 transition">
-                            {lesson.idiom}
-                          </h4>
-                        </div>
-                        <p className="text-xs font-medium text-slate-600">{lesson.persian_meaning}</p>
-                      </div>
-                      <div className="h-9 w-9 rounded-xl bg-white border border-slate-200 text-slate-700 flex items-center justify-center group-hover:bg-violet-600 group-hover:text-white group-hover:border-violet-600 transition shadow-xs">
-                        <ChevronLeft className="h-4 w-4" />
-                      </div>
-                    </div>
-                  ))}
-                </div>
-              </div>
-
-              {/* Quick AI Tip Card */}
-              <div className="bg-gradient-to-br from-pink-500 to-purple-700 text-white rounded-3xl p-6 md:p-8 shadow-lg flex flex-col justify-between space-y-6">
-                <div className="space-y-3">
-                  <span className="bg-white/20 text-xs font-bold px-3 py-1 rounded-full inline-block">
-                    نکته روز Elli AI 💡
-                  </span>
-                  <h3 className="text-xl font-black">چطور در کافه انگلیسی سفارش دهیم؟</h3>
-                  <p className="text-xs font-medium text-pink-100 leading-relaxed">
-                    به‌جای گفتن «I want coffee»، از عبارت مؤدبانه‌تر «I would love a caramel macchiato, please» استفاده کنید تا مثل یک native صحبت کنید!
-                  </p>
-                </div>
-                <button
-                  onClick={() => navigateTo('ai')}
-                  className="w-full py-3 bg-white text-pink-700 font-black rounded-2xl hover:bg-pink-50 transition text-sm shadow-md"
-                >
-                  شروع مکالمه با دستیار هوشمند 🎙️
-                </button>
-              </div>
-            </div>
-          </div>
-        ) : currentTab === 'ai' ? (
-          /* 3. AI TUTOR VIEW */
-          <div className="max-w-4xl mx-auto space-y-6 animate-fadeIn pb-16">
-            <div className="bg-white rounded-3xl p-6 md:p-8 border border-slate-200 shadow-xl flex flex-col h-[650px] justify-between">
-              {/* Header */}
-              <div className="flex items-center justify-between pb-6 border-b border-slate-100">
+        {/* Tab 3: AI Tutor */}
+        {activeTab === 'ai_tutor' && (
+          <div className="p-4 lg:p-8 max-w-4xl mx-auto w-full flex flex-col h-[calc(100vh-100px)]">
+            <div className="bg-white border border-slate-200 rounded-3xl shadow-sm flex flex-col flex-1 overflow-hidden">
+              
+              {/* Chat Header */}
+              <div className="p-4 sm:p-6 border-b border-slate-200 bg-slate-50 flex items-center justify-between">
                 <div className="flex items-center gap-3">
-                  <div className="h-12 w-12 rounded-2xl bg-gradient-to-tr from-violet-600 to-pink-500 text-white flex items-center justify-center font-black text-xl shadow-md">
-                    Elli
+                  <div className="w-12 h-12 rounded-2xl bg-gradient-to-tr from-indigo-500 to-rose-500 text-white flex items-center justify-center font-black shadow-md">
+                    <Sparkles className="w-6 h-6" />
                   </div>
                   <div>
-                    <h2 className="text-xl font-black text-slate-900">دستیار هوشمند مکالمه (Elli AI)</h2>
-                    <p className="text-xs font-bold text-violet-700">آماده برای تمرین اصطلاحات، گرامر و تلفظ ۲۴ ساعته</p>
+                    <h3 className="font-extrabold text-slate-900 text-base">دستیار صوتی و متنی Elli AI</h3>
+                    <p className="text-xs text-emerald-600 font-medium flex items-center gap-1.5 mt-0.5">
+                      <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></span>
+                      آنلاین و آماده تمرین (سناریو: کافه و فیلم)
+                    </p>
                   </div>
                 </div>
-                <div className="flex items-center gap-2">
-                  <span className="h-3 w-3 rounded-full bg-emerald-500 animate-ping" />
-                  <span className="text-xs font-bold text-emerald-600">آنلاین و فعال</span>
+
+                <div className="hidden sm:flex items-center gap-2">
+                  <span className="bg-indigo-50 text-indigo-700 px-3 py-1.5 rounded-xl text-xs font-bold border border-indigo-200">
+                    پکیج {user.current_tier.toUpperCase()}
+                  </span>
                 </div>
               </div>
 
-              {/* Chat Messages Box */}
-              <div className="flex-1 overflow-y-auto py-6 space-y-4 px-2">
-                {chatMessages.map((msg, i) => (
-                  <div
-                    key={i}
-                    className={`flex ${msg.role === 'user' ? 'justify-start' : 'justify-end'}`}
-                  >
-                    <div className={`max-w-lg p-4 rounded-3xl text-sm font-medium shadow-sm leading-relaxed ${
-                      msg.role === 'user'
-                        ? 'bg-violet-600 text-white rounded-se-sm'
-                        : 'bg-slate-100 text-slate-800 rounded-ss-sm border border-slate-200'
-                    }`}>
-                      {msg.text}
+              {/* Chat Messages Area */}
+              <div className="flex-1 p-4 sm:p-6 overflow-y-auto space-y-4 bg-slate-50/50">
+                {user.current_tier === 'bronze' && (
+                  <div className="bg-amber-50 border border-amber-200 text-amber-900 p-4 rounded-2xl text-sm flex items-center justify-between mb-4">
+                    <div className="flex items-center gap-3">
+                      <Lock className="w-5 h-5 text-amber-600 shrink-0" />
+                      <div>
+                        <span className="font-bold">دسترسی محدود:</span> پکیج Bronze شامل چت با هوش مصنوعی نیست. برای باز شدن Elli AI Tutor پکیج خود را ارتقا دهید.
+                      </div>
                     </div>
-                  </div>
-                ))}
-                {isAiThinking && (
-                  <div className="flex justify-end">
-                    <div className="bg-slate-100 border border-slate-200 p-4 rounded-3xl rounded-ss-sm text-xs text-slate-600 font-bold animate-pulse">
-                      Elli در حال تایپ پاسخ و تحلیل اصطلاح... ✨
-                    </div>
+                    <button 
+                      onClick={() => setActiveTab('pricing')}
+                      className="bg-amber-600 hover:bg-amber-700 text-white px-4 py-2 rounded-xl font-bold text-xs shrink-0"
+                    >
+                      ارتقا به Silver
+                    </button>
                   </div>
                 )}
+
+                {chatMessages.map((msg, index) => (
+                  <div 
+                    key={index} 
+                    className={`flex flex-col ${msg.sender === 'user' ? 'items-end' : 'items-start'}`}
+                  >
+                    <div className="flex items-end gap-2 max-w-[85%] sm:max-w-[75%]">
+                      {msg.sender === 'ai' && (
+                        <div className="w-8 h-8 rounded-full bg-gradient-to-tr from-indigo-500 to-rose-500 text-white flex items-center justify-center text-xs font-bold shrink-0 shadow-sm">
+                          AI
+                        </div>
+                      )}
+                      <div className={`p-4 rounded-2xl text-sm leading-relaxed shadow-sm ${
+                        msg.sender === 'user' 
+                          ? 'bg-rose-500 text-white rounded-bl-none font-medium' 
+                          : 'bg-white text-slate-800 rounded-br-none border border-slate-200'
+                      }`}>
+                        {msg.text}
+                      </div>
+                    </div>
+                    <span className="text-[10px] text-slate-400 mt-1 px-2">{msg.time}</span>
+                  </div>
+                ))}
+
+                {isAiTyping && (
+                  <div className="flex items-center gap-2 text-slate-400 text-xs italic bg-white p-3 rounded-2xl w-fit border border-slate-200 shadow-sm">
+                    <Sparkles className="w-4 h-4 text-rose-500 animate-spin" />
+                    <span>Elli در حال نوشتن پاسخ...</span>
+                  </div>
+                )}
+                <div ref={chatBottomRef} />
               </div>
 
               {/* Chat Input */}
-              <form onSubmit={handleSendChat} className="pt-4 border-t border-slate-100 flex items-center gap-3">
+              <form onSubmit={handleSendMessage} className="p-4 bg-white border-t border-slate-200 flex items-center gap-3">
                 <input
                   type="text"
-                  value={chatInput}
-                  onChange={e => setChatInput(e.target.value)}
-                  placeholder="پیام خود را به انگلیسی یا فارسی بنویسید (مثلاً: Spill the tea یعنی چی؟)..."
-                  className="flex-1 bg-slate-50 border border-slate-200 px-5 py-3.5 rounded-2xl text-sm font-medium text-slate-800 focus:outline-none focus:ring-2 focus:ring-violet-500"
+                  value={inputMessage}
+                  onChange={(e) => setInputMessage(e.target.value)}
+                  placeholder={user.current_tier === 'bronze' ? 'برای چت با Elli پکیج خود را ارتقا دهید...' : 'متن انگلیسی خود را اینجا بنویسید (مثلا: Hi Elli, let\'s talk about the cafe)...'}
+                  disabled={user.current_tier === 'bronze'}
+                  className="flex-1 bg-slate-50 border border-slate-200 rounded-2xl px-4 py-3 text-sm focus:outline-none focus:border-rose-500 transition-colors disabled:opacity-50"
                 />
                 <button
                   type="submit"
-                  disabled={!chatInput.trim() || isAiThinking}
-                  className="h-12 px-6 bg-violet-600 hover:bg-violet-700 disabled:bg-slate-200 text-white font-bold rounded-2xl transition shadow-md flex items-center gap-2 shrink-0"
+                  disabled={user.current_tier === 'bronze' || !inputMessage.trim()}
+                  className="bg-rose-500 hover:bg-rose-600 disabled:opacity-50 text-white px-5 py-3 rounded-2xl font-bold text-sm shadow-md shadow-rose-500/20 transition-all flex items-center gap-2 shrink-0"
                 >
-                  <Send className="h-4 w-4" />
                   <span>ارسال</span>
+                  <Send className="w-4 h-4" />
                 </button>
               </form>
+
             </div>
           </div>
-        ) : currentTab === 'mentor' ? (
-          /* 4. MENTOR SESSIONS VIEW */
-          <div className="max-w-4xl mx-auto space-y-8 animate-fadeIn pb-16">
-            <div className="bg-gradient-to-l from-violet-700 via-indigo-800 to-slate-900 text-white rounded-3xl p-8 shadow-xl flex flex-col md:flex-row items-center justify-between gap-6">
-              <div className="space-y-3 max-w-xl text-start">
-                <span className="bg-white/20 text-xs font-bold px-3 py-1.5 rounded-full inline-block">
-                  پشتیبانی اختصاصی و منتورینگ VIP 👑
-                </span>
-                <h1 className="text-3xl font-black">جلسات خصوصی با برترین اساتید زبان</h1>
-                <p className="text-sm font-medium text-violet-100 leading-relaxed">
-                  با رزرو جلسات منتورینگ ماهانه، اشکالات تلفظ، گرامر و برنامه‌ریزی شخصی خود را زیر نظر مستقیم استاد رفع کنید.
+        )}
+
+        {/* Tab 4: Mentor Booking (Gold) */}
+        {activeTab === 'mentor' && (
+          <div className="p-4 lg:p-8 max-w-5xl mx-auto w-full space-y-8">
+            <div className="bg-gradient-to-r from-amber-500 to-rose-600 rounded-3xl p-6 md:p-8 text-white shadow-xl flex flex-col md:flex-row items-center justify-between gap-6">
+              <div>
+                <div className="inline-flex items-center gap-2 bg-white/20 text-white px-3 py-1 rounded-full text-xs font-bold mb-3 border border-white/20">
+                  <Crown className="w-3.5 h-3.5 text-amber-200" />
+                  <span>پکیج طلایی (GOLD VIP)</span>
+                </div>
+                <h3 className="text-2xl font-black mb-2">منتور اختصاصی زبان و برنامه‌ریزی ماهانه</h3>
+                <p className="text-white/90 text-sm max-w-xl leading-relaxed">
+                  آتوسا عزیز! با منتور اختصاصی خودت در اصفهان به‌صورت آنلاین جلسه داشته باش و روی رفع نقاط ضعف و تلفظ کار کن.
                 </p>
               </div>
+
               <button
-                onClick={() => setIsModalOpen(true)}
-                className="px-6 py-4 bg-white text-violet-900 hover:bg-violet-50 font-black rounded-2xl shadow-lg transition shrink-0"
+                onClick={() => {
+                  if (user.current_tier !== 'gold') {
+                    showToast('رزرو منتور اختصاصی مختص پکیج Gold است.');
+                    setActiveTab('pricing');
+                    return;
+                  }
+                  setIsBookingModalOpen(true);
+                }}
+                className="bg-white text-slate-900 hover:bg-slate-100 font-extrabold px-6 py-3.5 rounded-2xl shadow-lg transition-all text-sm shrink-0 flex items-center gap-2"
               >
-                رزرو جلسه جدید 📅
+                <Calendar className="w-4 h-4 text-rose-600" />
+                <span>رزرو جلسه جدید با منتور</span>
               </button>
             </div>
 
-            {/* Booked Sessions List */}
-            <div className="space-y-4">
-              <h3 className="text-xl font-black text-slate-900">جلسات رزرو شده شما</h3>
-              {bookedSessions.length === 0 ? (
-                <div className="bg-white rounded-3xl p-12 text-center border border-slate-200 space-y-4 shadow-sm">
-                  <div className="h-16 w-16 bg-violet-100 text-violet-600 rounded-3xl flex items-center justify-center mx-auto text-2xl">
-                    📅
-                  </div>
-                  <h4 className="text-lg font-black text-slate-900">هنوز جلسه منتورینگی رزرو نکرده‌اید</h4>
-                  <p className="text-sm font-medium text-slate-600 max-w-sm mx-auto">
-                    برای تسریع در یادگیری مکالمه، اولین جلسه مشاوره و رفع اشکال خود را امروز رزرو کنید.
-                  </p>
-                  <button
-                    onClick={() => setIsModalOpen(true)}
-                    className="px-6 py-3 bg-violet-600 text-white font-bold rounded-2xl text-sm shadow-md hover:bg-violet-700 transition"
-                  >
-                    رزرو اولین جلسه منتورینگ
-                  </button>
+            {/* Sessions List */}
+            <div className="bg-white border border-slate-200 rounded-3xl p-6 md:p-8 shadow-sm space-y-6">
+              <h4 className="font-extrabold text-lg text-slate-900">جلسات مشاوره و منتورینگ شما</h4>
+
+              {sessions.length === 0 ? (
+                <div className="text-center py-12 text-slate-400">
+                  <Calendar className="w-12 h-12 mx-auto mb-3 opacity-40" />
+                  <p className="text-sm font-medium">هنوز جلسه رزرو شده‌ای ندارید.</p>
                 </div>
               ) : (
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-                  {bookedSessions.map(session => (
-                    <div key={session.id} className="bg-white rounded-3xl p-6 border border-slate-200 shadow-sm space-y-4 text-start">
-                      <div className="flex items-center justify-between">
-                        <span className="text-xs font-bold text-violet-700 bg-violet-100 px-3 py-1 rounded-full">
-                          تایید شده ✅
-                        </span>
-                        <span className="text-xs font-bold text-slate-500">{session.session_date}</span>
+                <div className="space-y-4">
+                  {sessions.map((ses) => (
+                    <div key={ses.id} className="bg-slate-50 border border-slate-200 rounded-2xl p-5 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
+                      <div className="flex items-start gap-4">
+                        <div className="w-12 h-12 rounded-2xl bg-amber-50 text-amber-600 flex items-center justify-center shrink-0 font-bold">
+                          VIP
+                        </div>
+                        <div>
+                          <h5 className="font-extrabold text-slate-900 text-base">{ses.mentor_name}</h5>
+                          <p className="text-xs text-slate-500 mt-1 flex items-center gap-1.5">
+                            <Clock className="w-3.5 h-3.5 text-rose-500" />
+                            <span>زمان: {ses.session_date}</span>
+                          </p>
+                          {ses.notes && (
+                            <p className="text-xs text-slate-700 bg-white px-3 py-1.5 rounded-xl border border-slate-200 mt-2">
+                              موضوع: {ses.notes}
+                            </p>
+                          )}
+                        </div>
                       </div>
-                      <div>
-                        <h4 className="text-lg font-black text-slate-900">{session.mentor_name}</h4>
-                        <p className="text-xs font-semibold text-slate-600 mt-1">توضیحات و اهداف: {session.notes}</p>
+
+                      <div className="flex items-center gap-2">
+                        <span className="bg-emerald-50 text-emerald-700 border border-emerald-200 px-3 py-1 rounded-full text-xs font-bold">
+                          تایید شده
+                        </span>
                       </div>
                     </div>
                   ))}
@@ -631,175 +795,283 @@ export function App() {
               )}
             </div>
           </div>
-        ) : (
-          /* 5. PRICING VIEW */
-          <div className="space-y-8 animate-fadeIn pb-16">
-            <div className="text-center max-w-2xl mx-auto space-y-3">
-              <span className="bg-violet-100 text-violet-700 text-xs font-bold px-3.5 py-1.5 rounded-full inline-block">
-                تعرفه‌های اشتراک آکادمی 💎
+        )}
+
+        {/* Tab 5: Pricing & Plans */}
+        {activeTab === 'pricing' && (
+          <div className="p-4 lg:p-8 max-w-6xl mx-auto w-full space-y-8">
+            <div className="text-center max-w-2xl mx-auto">
+              <span className="bg-rose-50 text-rose-600 px-3.5 py-1.5 rounded-full text-xs font-extrabold inline-block mb-3 border border-rose-100">
+                پکیج‌های اشتراک FEE
               </span>
-              <h1 className="text-3xl md:text-4xl font-black text-slate-900">بهترین پکیج را برای موفقیت خود انتخاب کنید</h1>
-              <p className="text-sm font-medium text-slate-600">
-                از آموزش مستقل تا همراهی هوش مصنوعی و منتور اختصاصی، همه چیز برای روانی در مکالمه آماده است.
+              <h3 className="text-3xl font-black text-slate-900 tracking-tight mb-3">مسیر یادگیری خودت رو انتخاب کن</h3>
+              <p className="text-slate-500 text-sm leading-relaxed">
+                از یادگیری مستقل تا هوش مصنوعی پیشرفته و منتور اختصاصی؛ متناسب با نیازهای آتوسا و نوجوانان عزیز.
               </p>
             </div>
 
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-8 pt-4">
-              {SUBSCRIPTION_PLANS.map(plan => (
-                <div
-                  key={plan.id}
-                  className={`bg-white rounded-3xl p-8 border shadow-sm flex flex-col justify-between relative transition hover:shadow-xl text-start ${
-                    plan.popular ? 'border-violet-500 ring-2 ring-violet-500/20' : 'border-slate-200'
-                  }`}
-                >
-                  {plan.popular && (
-                    <div className="absolute -top-4 start-1/2 -translate-x-1/2 bg-gradient-to-r from-violet-600 to-pink-500 text-white text-xs font-black px-4 py-1.5 rounded-full shadow-md">
-                      {plan.badge}
-                    </div>
-                  )}
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-6 pt-4">
+              {SUBSCRIPTION_PLANS.map((plan) => {
+                const isCurrent = user.current_tier === plan.tier_name;
+                return (
+                  <div 
+                    key={plan.id}
+                    className={`bg-white rounded-3xl p-6 md:p-8 border flex flex-col justify-between relative shadow-sm transition-all hover:shadow-md ${
+                      plan.popular ? 'border-rose-500 ring-2 ring-rose-500/20' : 'border-slate-200'
+                    }`}
+                  >
+                    {plan.popular && (
+                      <span className="absolute -top-3.5 left-1/2 -translate-x-1/2 bg-rose-500 text-white px-4 py-1 rounded-full text-xs font-black shadow-md">
+                        محبوب‌ترین پکیج ✨
+                      </span>
+                    )}
 
-                  <div className="space-y-6">
                     <div>
-                      <h3 className="text-xl font-black text-slate-900">{plan.display_name}</h3>
-                      <p className="text-xs font-bold text-violet-600 mt-1">{plan.tagline}</p>
-                      <p className="text-xs font-medium text-slate-600 mt-2 leading-relaxed">{plan.description}</p>
-                    </div>
-
-                    <div className="py-4 border-y border-slate-100">
-                      <div className="text-2xl font-black text-slate-900">
-                        {plan.price_tomans === 0 ? 'رایگان' : `${(plan.price_tomans ?? 0).toLocaleString('fa-IR')} تومان`}
+                      <div className="flex items-center justify-between mb-4">
+                        <span className="text-sm font-extrabold text-slate-900">{plan.display_name}</span>
+                        <span className="text-xs bg-slate-100 text-slate-600 px-2.5 py-1 rounded-lg font-bold">
+                          {plan.badge}
+                        </span>
                       </div>
-                      <div className="text-xs font-semibold text-slate-500 mt-1">دسترسی کامل دوره ماهانه</div>
+
+                      <div className="mb-4">
+                        <div className="text-3xl font-black text-slate-900">
+                          {(plan.price_tomans ?? 0).toLocaleString('fa-IR')} <span className="text-xs font-medium text-slate-500">تومان / ماهانه</span>
+                        </div>
+                        <p className="text-xs text-slate-500 mt-1 italic">{plan.tagline}</p>
+                      </div>
+
+                      <p className="text-xs text-slate-600 mb-6 pb-4 border-b border-slate-100 leading-relaxed">
+                        {plan.description}
+                      </p>
+
+                      <ul className="space-y-3 mb-8">
+                        {plan.features.map((feat, idx) => (
+                          <li key={idx} className="flex items-start gap-2.5 text-xs text-slate-700">
+                            <Check className="w-4 h-4 text-emerald-500 shrink-0 mt-0.5" />
+                            <span className="leading-relaxed">{feat}</span>
+                          </li>
+                        ))}
+                      </ul>
                     </div>
 
-                    <ul className="space-y-3">
-                      {plan.features.map((feat, idx) => (
-                        <li key={idx} className="flex items-start gap-2.5 text-xs font-medium text-slate-700">
-                          <CheckCircle2 className="h-4 w-4 text-emerald-600 shrink-0 mt-0.5" />
-                          <span>{feat}</span>
-                        </li>
-                      ))}
-                    </ul>
-                  </div>
-
-                  <div className="pt-8">
                     <button
-                      onClick={() => {
-                        setProfile(prev => ({ ...prev, current_tier: plan.tier_name }));
-                        alert(`تبریک! اشتراک شما با موفقیت به پکیج ${plan.display_name} ارتقا یافت 🎉`);
-                      }}
-                      className={`w-full py-3.5 rounded-2xl font-black text-sm transition shadow-md ${
-                        plan.popular
-                          ? 'bg-violet-600 hover:bg-violet-700 text-white shadow-violet-500/25'
-                          : 'bg-slate-900 hover:bg-slate-800 text-white'
+                      onClick={() => handleStartCheckout(plan)}
+                      disabled={isCurrent}
+                      className={`w-full py-3.5 rounded-2xl font-bold text-sm shadow-md transition-all flex items-center justify-center gap-2 ${
+                        isCurrent 
+                          ? 'bg-emerald-50 text-emerald-700 border border-emerald-200 cursor-default shadow-none' 
+                          : plan.popular 
+                            ? 'bg-rose-500 hover:bg-rose-600 text-white shadow-rose-500/20' 
+                            : 'bg-slate-900 hover:bg-slate-800 text-white shadow-slate-900/10'
                       }`}
                     >
-                      {profile.current_tier === plan.tier_name ? 'پکیج فعلی شما ✨' : 'انتخاب و خرید پکیج 🚀'}
+                      {isCurrent ? (
+                        <>
+                          <Check className="w-4 h-4" />
+                          <span>پکیج فعلی شما</span>
+                        </>
+                      ) : (
+                        <span>خرید اشتراک {plan.display_name}</span>
+                      )}
                     </button>
                   </div>
-                </div>
-              ))}
+                );
+              })}
             </div>
           </div>
         )}
+
       </main>
 
-      {/* Mentor Booking Modal (with Escape, backdrop click, maxLength & character counter, and high contrast) */}
-      {isModalOpen && (
-        <div 
-          className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4 animate-fadeIn"
-          onClick={() => setIsModalOpen(false)}
+      {/* Mobile Bottom Navigation */}
+      <nav aria-label="منوی موبایل" className="lg:hidden fixed bottom-0 left-0 right-0 bg-white border-t border-slate-200 px-4 py-2 flex items-center justify-around z-40 shadow-lg">
+        <button
+          onClick={() => setActiveTab('dashboard')}
+          className={`flex flex-col items-center gap-1 p-2 rounded-xl transition-all ${
+            activeTab === 'dashboard' ? 'text-rose-500 font-bold' : 'text-slate-500 hover:text-slate-900'
+          }`}
         >
-          <div 
-            className="bg-white rounded-3xl p-6 md:p-8 max-w-lg w-full shadow-2xl space-y-6 border border-slate-100 text-start"
-            onClick={e => e.stopPropagation()}
-            role="dialog"
-            aria-modal="true"
-            aria-label="رزرو جلسه منتورینگ"
-          >
-            <div className="flex items-center justify-between pb-4 border-b border-slate-100">
-              <div className="flex items-center gap-3">
-                <div className="h-10 w-10 rounded-2xl bg-violet-100 text-violet-700 flex items-center justify-center font-bold">
-                  📅
-                </div>
-                <div>
-                  <h3 className="text-lg font-black text-slate-900">رزرو جلسه منتورینگ خصوصی</h3>
-                  <p className="text-xs font-bold text-violet-700">مشاوره و رفع اشکال با اساتید برتر آکادمی</p>
-                </div>
-              </div>
-              <button
-                onClick={() => setIsModalOpen(false)}
-                className="p-2 text-slate-500 hover:bg-slate-100 rounded-xl transition"
-                aria-label="بستن پنجره"
+          <Compass className="w-5 h-5" />
+          <span className="text-[10px]">داشبورد</span>
+        </button>
+
+        <button
+          onClick={() => setActiveTab('lessons')}
+          className={`flex flex-col items-center gap-1 p-2 rounded-xl transition-all ${
+            activeTab === 'lessons' ? 'text-rose-500 font-bold' : 'text-slate-500 hover:text-slate-900'
+          }`}
+        >
+          <BookOpen className="w-5 h-5" />
+          <span className="text-[10px]">درس‌ها</span>
+        </button>
+
+        <button
+          onClick={() => setActiveTab('ai_tutor')}
+          className={`flex flex-col items-center gap-1 p-2 rounded-xl transition-all ${
+            activeTab === 'ai_tutor' ? 'text-rose-500 font-bold' : 'text-slate-500 hover:text-slate-900'
+          }`}
+        >
+          <MessageSquare className="w-5 h-5" />
+          <span className="text-[10px]">هوش مصنوعی</span>
+        </button>
+
+        <button
+          onClick={() => setActiveTab('mentor')}
+          className={`flex flex-col items-center gap-1 p-2 rounded-xl transition-all ${
+            activeTab === 'mentor' ? 'text-rose-500 font-bold' : 'text-slate-500 hover:text-slate-900'
+          }`}
+        >
+          <User className="w-5 h-5" />
+          <span className="text-[10px]">منتور</span>
+        </button>
+
+        <button
+          onClick={() => setActiveTab('pricing')}
+          className={`flex flex-col items-center gap-1 p-2 rounded-xl transition-all ${
+            activeTab === 'pricing' ? 'text-rose-500 font-bold' : 'text-slate-500 hover:text-slate-900'
+          }`}
+        >
+          <Award className="w-5 h-5" />
+          <span className="text-[10px]">پکیج‌ها</span>
+        </button>
+      </nav>
+
+      {/* Lesson Player Modal */}
+      {isPlayerOpen && selectedLesson && (
+        <LessonPlayer
+          lesson={selectedLesson}
+          onClose={() => setIsPlayerOpen(false)}
+          onComplete={(id) => {
+            handleCompleteLesson(id);
+            setIsPlayerOpen(false);
+          }}
+        />
+      )}
+
+      {/* Mentor Booking Modal */}
+      {isBookingModalOpen && (
+        <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-sm flex items-center justify-center p-4">
+          <div className="bg-white rounded-3xl p-6 sm:p-8 max-w-md w-full shadow-2xl animate-in fade-in zoom-in-95 duration-200">
+            <div className="flex items-center justify-between mb-6">
+              <h3 className="font-extrabold text-lg text-slate-900">رزرو جلسه منتورینگ VIP</h3>
+              <button 
+                onClick={() => setIsBookingModalOpen(false)}
+                className="w-8 h-8 rounded-full bg-slate-100 flex items-center justify-center text-slate-500 hover:bg-slate-200 transition-colors"
+                aria-label="بستن"
               >
-                <X className="h-5 w-5" />
+                <X className="w-4 h-4" />
               </button>
             </div>
 
-            {bookingSuccess ? (
-              <div className="p-6 rounded-2xl bg-emerald-50 border border-emerald-200 text-emerald-900 text-center space-y-3">
-                <CheckCircle2 className="h-12 w-12 text-emerald-600 mx-auto" />
-                <h4 className="font-black text-lg">جلسه شما با موفقیت رزرو شد!</h4>
-                <p className="text-xs font-medium text-slate-700">منتور در زمان مقرر با شما تماس خواهد گرفت.</p>
+            <form onSubmit={handleBookSession} className="space-y-4">
+              <div>
+                <label className="block text-xs font-bold text-slate-700 mb-1.5">انتخاب منتور</label>
+                <select
+                  value={bookingForm.mentor_name}
+                  onChange={(e) => setBookingForm({ ...bookingForm, mentor_name: e.target.value })}
+                  className="w-full bg-slate-50 border border-slate-200 rounded-2xl px-4 py-3 text-sm font-medium focus:outline-none focus:border-rose-500"
+                >
+                  <option>استاد سارا راد (متخصص آیلتس و مکالمه)</option>
+                  <option>استاد علی رضایی (مدرس اصطلاحات فیلم و سریال)</option>
+                </select>
+              </div>
+
+              <div>
+                <label className="block text-xs font-bold text-slate-700 mb-1.5">تاریخ و ساعت جلسه</label>
+                <select
+                  value={bookingForm.session_date}
+                  onChange={(e) => setBookingForm({ ...bookingForm, session_date: e.target.value })}
+                  className="w-full bg-slate-50 border border-slate-200 rounded-2xl px-4 py-3 text-sm font-medium focus:outline-none focus:border-rose-500"
+                >
+                  <option>۱۴۰۳/۰۹/۲۸ - ساعت ۱۸:۰۰</option>
+                  <option>۱۴۰۳/۰۹/۲۹ - ساعت ۱۶:۳۰</option>
+                  <option>۱۴۰۳/۱۰/۰۲ - ساعت ۱۷:۰۰</option>
+                </select>
+              </div>
+
+              <div>
+                <label className="block text-xs font-bold text-slate-700 mb-1.5">موضوع یا سوال اصلی برای بحث</label>
+                <textarea
+                  value={bookingForm.notes}
+                  onChange={(e) => setBookingForm({ ...bookingForm, notes: e.target.value })}
+                  rows={3}
+                  className="w-full bg-slate-50 border border-slate-200 rounded-2xl px-4 py-3 text-sm font-medium focus:outline-none focus:border-rose-500"
+                  placeholder="مثلا: تمرین مکالمه در کافه و رفع اشکال گرامر..."
+                />
+              </div>
+
+              <div className="pt-2">
+                <button
+                  type="submit"
+                  className="w-full bg-rose-500 hover:bg-rose-600 text-white font-bold py-3.5 rounded-2xl text-sm shadow-lg shadow-rose-500/20 transition-all flex items-center justify-center gap-2"
+                >
+                  <Check className="w-4 h-4" />
+                  <span>تایید و ثبت نهایی رزرو</span>
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* Checkout Modal */}
+      {isCheckoutModalOpen && selectedPlanForCheckout && (
+        <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-sm flex items-center justify-center p-4">
+          <div className="bg-white rounded-3xl p-6 sm:p-8 max-w-md w-full shadow-2xl animate-in fade-in zoom-in-95 duration-200">
+            <div className="flex items-center justify-between mb-6">
+              <h3 className="font-extrabold text-lg text-slate-900">تکمیل خرید اشتراک</h3>
+              <button 
+                onClick={() => setIsCheckoutModalOpen(false)}
+                className="w-8 h-8 rounded-full bg-slate-100 flex items-center justify-center text-slate-500 hover:bg-slate-200 transition-colors"
+                aria-label="بستن"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            {checkoutSuccess ? (
+              <div className="text-center py-8 space-y-4">
+                <div className="w-16 h-16 bg-emerald-100 text-emerald-600 rounded-full flex items-center justify-center mx-auto shadow-sm">
+                  <Check className="w-8 h-8" />
+                </div>
+                <h4 className="font-black text-xl text-slate-900">پرداخت با موفقیت انجام شد!</h4>
+                <p className="text-xs text-slate-500">پکیج {selectedPlanForCheckout.display_name} برای شما فعال گردید.</p>
               </div>
             ) : (
-              <form onSubmit={handleBookSession} className="space-y-4">
-                <div className="space-y-1.5">
-                  <label htmlFor="mentor_select" className="text-xs font-bold text-slate-800">انتخاب استاد منتور:</label>
-                  <select
-                    id="mentor_select"
-                    value={selectedMentor}
-                    onChange={e => setSelectedMentor(e.target.value)}
-                    className="w-full bg-slate-50 border border-slate-300 px-4 py-3 rounded-2xl text-sm font-semibold text-slate-800 focus:outline-none focus:ring-2 focus:ring-violet-500"
-                  >
-                    <option value="سارا مرادی (ارشد آموزش زبان)">سارا مرادی (ارشد آموزش زبان)</option>
-                    <option value="دکتر علی رضایی (متخصص آیلتس و مکالمه)">دکتر علی رضایی (متخصص آیلتس و مکالمه)</option>
-                    <option value="مینا احمدی (مدرس تخصصی اصطلاحات روزمره)">مینا احمدی (مدرس تخصصی اصطلاحات روزمره)</option>
-                  </select>
+              <div className="space-y-6">
+                <div className="bg-rose-50/60 border border-rose-100 p-4 rounded-2xl">
+                  <div className="text-xs font-bold text-rose-600 mb-1">پکیج انتخابی</div>
+                  <div className="font-black text-lg text-slate-900">{selectedPlanForCheckout.display_name}</div>
+                  <div className="text-sm font-bold text-slate-700 mt-2">
+                    {(selectedPlanForCheckout.price_tomans ?? 0).toLocaleString('fa-IR')} تومان / ماهانه
+                  </div>
                 </div>
 
-                <div className="space-y-1.5">
-                  <label htmlFor="session_date" className="text-xs font-bold text-slate-800">تاریخ پیشنهادی:</label>
-                  <input
-                    id="session_date"
-                    type="text"
-                    value={sessionDate}
-                    onChange={e => setSessionDate(e.target.value)}
-                    className="w-full bg-slate-50 border border-slate-300 px-4 py-3 rounded-2xl text-sm font-semibold text-slate-800 focus:outline-none focus:ring-2 focus:ring-violet-500"
-                  />
-                </div>
-
-                <div className="space-y-1.5">
-                  <label htmlFor="session_notes" className="text-xs font-bold text-slate-800">توضیحات و اهداف شما از این جلسه:</label>
-                  <textarea
-                    id="session_notes"
-                    rows={3}
-                    maxLength={250}
-                    value={sessionNotes}
-                    onChange={e => setSessionNotes(e.target.value)}
-                    placeholder="مثلاً: می‌خواهم روی اصطلاحات کافه و تلفظ کلمات تمرکز کنم..."
-                    className="w-full bg-slate-50 border border-slate-300 p-4 rounded-2xl text-sm font-semibold text-slate-800 focus:outline-none focus:ring-2 focus:ring-violet-500"
-                  />
-                  <div className="flex justify-between items-center text-xs font-bold text-slate-600 px-1">
-                    <span>حداقل ۱۰ کاراکتر</span>
-                    <span>{sessionNotes.length} / ۲۵۰ کاراکتر</span>
+                <div className="space-y-3 text-xs text-slate-600 bg-slate-50 p-4 rounded-2xl border border-slate-200">
+                  <div className="flex justify-between">
+                    <span>نام کاربر:</span>
+                    <span className="font-bold text-slate-800">{user.name} ({user.city})</span>
+                  </div>
+                  <div className="flex justify-between">
+                    <span>مدت اشتراک:</span>
+                    <span className="font-bold text-slate-800">۳۰ روز کامل</span>
                   </div>
                 </div>
 
                 <button
-                  type="submit"
-                  disabled={!sessionNotes.trim()}
-                  className="w-full py-3.5 bg-violet-600 hover:bg-violet-700 disabled:bg-slate-200 text-white font-black rounded-2xl shadow-md transition text-sm"
+                  onClick={confirmCheckout}
+                  className="w-full bg-rose-500 hover:bg-rose-600 text-white font-bold py-3.5 rounded-2xl text-sm shadow-lg shadow-rose-500/20 transition-all flex items-center justify-center gap-2"
                 >
-                  ثبت و نهایی کردن رزرو جلسه 🚀
+                  <Shield className="w-4 h-4" />
+                  <span>تایید و پرداخت آنلاین (شبیه‌ساز)</span>
                 </button>
-              </form>
+              </div>
             )}
           </div>
         </div>
       )}
+
     </div>
   );
 }
-
-export default App;
