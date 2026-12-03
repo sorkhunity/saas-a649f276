@@ -173,6 +173,6 @@ export const INITIAL_USER = {
   streak_days: 12,
   xp: 1420,
   current_tier: 'silver' as const,
-  avatar: 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&q=80&w=250',
+  avatar: '/__l5e/assets-v1/459d47c5-f16d-4fab-a010-5ab0d6e5f8eb/prototype-education.jpg',
   city: 'اصفهان'
 };
