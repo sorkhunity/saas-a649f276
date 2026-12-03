@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'v'
+import React, { useState, useEffect } from 'react';
 import { 
   Flame, Zap, Trophy, BookOpen, MessageSquare, Calendar, Sparkles, 
   CheckCircle2, Lock, Play, ArrowRight, Volume2, Star, Coffee, 
