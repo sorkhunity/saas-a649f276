@@ -8,7 +8,7 @@ import {
 } from 'lucide-react';
 import { INITIAL_LESSONS, SUBSCRIPTION_PLANS, INITIAL_USER } from './data/seed';
 import { Lesson, UserProfile, SubscriptionPlan, MentorSession } from './types';
-import LessonPlayer from './components/LessonPlayer';
+import { LessonPlayer } from './components/LessonPlayer';
 
 export default function App() {
   const [activeTab, setActiveTab] = useState<'dashboard' | 'lessons' | 'ai_tutor' | 'pricing' | 'mentor'>('dashboard');
